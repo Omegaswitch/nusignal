@@ -81,3 +81,6 @@ p, li { text-wrap: pretty; }
 .lb-prev { left: 24px; }
 .lb-next { right: 24px; }
 @media (max-width: 760px) { .lb-step { top: auto; bottom: max(14px, env(safe-area-inset-bottom)); transform: none; padding: 14px 10px; } }
+
+/* The page itself never zooms: no pinch, no double-tap (the no-page-zoom script does the rest). Panning is untouched. */
+html { touch-action: pan-x pan-y; }
