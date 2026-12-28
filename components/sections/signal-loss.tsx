@@ -14,14 +14,16 @@ import Hero from "@/components/sections/hero";
 
 // a kit without src locks in as a placeholder square until its render exists
 // aspect is width / height of the render; the frame takes each kit's shape
-const KITS: { name: string; src?: string; aspect: number }[] = [
-  { name: "Base kit", src: "/images/kit-base.webp", aspect: 1 },
-  { name: "Novelties", src: "/images/kit-novelties.webp", aspect: 1 },
-  { name: "Numpad", src: "/images/kit-numpad.webp", aspect: 16 / 9 },
-  { name: "Alt mods", src: "/images/kit-alt-mods.webp", aspect: 16 / 9 },
-  { name: "Extension", src: "/images/kit-extension.webp", aspect: 16 / 9 },
-  { name: "NorDeUK", src: "/images/kit-nordeuk.webp", aspect: 16 / 9 },
+// each kit has a wide 16:9 sheet and a square one; portrait screens get the square, so the frame fills them
+const KITS: { name: string; slug?: string }[] = [
+  { name: "Base kit", slug: "base" },
+  { name: "Novelties", slug: "novelties" },
+  { name: "Numpad", slug: "numpad" },
+  { name: "Alt mods", slug: "alt-mods" },
+  { name: "Extension", slug: "extension" },
+  { name: "NorDeUK", slug: "nordeuk" },
 ];
+const kitSrc = (slug: string, square: boolean) => `/images/kit-${slug}${square ? "-sq" : ""}.webp`;
 
 // section progress (0..1), one segment per kit. Snap anchors sit on clean rest states: the hero, then each kit locked.
 // The first move also carries the logo loss and NO SIGNAL, which is not its own stop.
@@ -107,15 +109,17 @@ export default function SignalLoss() {
 
     // decoded off the main thread: drawing a freshly loaded <img> decodes it mid-transition and drops frames
     const bmps: (CanvasImageSource | undefined)[] = [];
+    // shortcut: the sheet shape is chosen once per load; rotating a phone keeps the first choice until reload
+    const square = stage.clientWidth < stage.clientHeight;
     const imgs = KITS.map((k, i) => {
-      if (!k.src) return null;
+      if (!k.slug) return null;
       const im = new Image();
       im.decoding = "async";
       im.onload = () => {
         const ready = (b: CanvasImageSource) => { if (im.onload) { bmps[i] = b; dirty = true; schedule(); } };
         createImageBitmap(im).then(ready, () => ready(im));
       };
-      im.src = k.src;
+      im.src = kitSrc(k.slug, square);
       return im;
     });
     const loaded = (i: number) => !imgs[i] || !!bmps[i];
@@ -237,7 +241,7 @@ export default function SignalLoss() {
     function fitBox(i: number) {
       if (i === boxKit) return;
       boxKit = i;
-      const a = KITS[i].aspect;
+      const a = square ? 1 : 16 / 9;
       const w = Math.min(areaW, areaH * a), h = w / a;
       box = { x: (W - w) / 2, y: (H - h) / 2 + (W < 640 ? 10 : 0), w, h };
       const f = frameRef.current!;
@@ -530,9 +534,9 @@ export default function SignalLoss() {
         <noscript>
           <style>{`#signal-loss{height:auto!important}#signal-loss>.snap-start,#signal-loss canvas{display:none}#signal-loss>.sticky{position:static;height:auto}#signal-loss .isolate{position:relative;height:100svh}`}</style>
           <div className="grid gap-4 p-4 sm:grid-cols-2">
-            {KITS.filter((k) => k.src).map((k) => (
+            {KITS.filter((k) => k.slug).map((k) => (
               // eslint-disable-next-line @next/next/no-img-element
-              <img key={k.src} src={k.src} alt={`GMK nuSignal ${k.name.toLowerCase()} render`} width={1600} height={Math.round(1600 / k.aspect)} className="h-auto w-full" />
+              <img key={k.slug} src={kitSrc(k.slug!, false)} alt={`GMK nuSignal ${k.name.toLowerCase()} render`} width={1920} height={1080} className="h-auto w-full" />
             ))}
           </div>
         </noscript>
