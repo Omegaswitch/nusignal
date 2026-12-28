@@ -35,7 +35,7 @@ const KIT_START = KITS.map((_, i) => (i ? (i + 0.12) * SEG : STATIC_END));
 const KIT_LOCKED = KITS.map((_, i) => (i ? (i + 0.8) * SEG : 0.92 * SEG)); // each anchor sits in its kit's locked hold
 const KIT_FADE = 0.08 * SEG;   // glitch-out before the next kit
 const SCROLL_SVH = 100 * KITS.length; // scroll distance; the section is this plus one stage tall
-const K = 6;             // display progress easing rate (1/s)
+const K = 12;            // display progress easing rate (1/s): sets the tail after the speed cap lets go; the lock-in itself is done by then
 const MOVE_S = 1.1;      // seconds the glitch takes to play one kit move at full speed
 const VMAX = SEG / MOVE_S; // display progress speed cap (1/s), per kit so more kits do not mean faster glitches
 const MAX_LEVEL = 8;     // largest mosaic block: 2^8 device px
@@ -298,37 +298,45 @@ export default function SignalLoss() {
     // source -> ctx with mosaic (crossfaded between two pyramid levels), aberration and slices
     function present(o: { block: number; ab: number; slices: number; burst: number; alpha: number; t: number }) {
       const w = canvas.width, h = canvas.height;
+      // with slices on, compose into scratch and cut the bands from there: snapshotting the on-screen canvas
+      // (drawImage(canvas)) flushed and read it back every frame, the single biggest cost of the glitch
+      const sliced = o.slices > 0.02 || o.burst > 0.02;
+      const c = sliced ? sctx : ctx;
+      if (sliced) {
+        sctx.setTransform(1, 0, 0, 1, 0, 0);
+        sctx.globalCompositeOperation = "source-over";
+        sctx.clearRect(0, 0, w, h);
+      }
       const lf = Math.log2(clamp(o.block * dpr, 1, 2 ** MAX_LEVEL));
       const k0 = Math.floor(lf), f = lf - k0;
-      const blit = (c: HTMLCanvasElement, k: number, dx = 0, dy = 0) =>
-        ctx.drawImage(c, dx, dy, c.width * 2 ** k, c.height * 2 ** k);
+      const blit = (src: HTMLCanvasElement, k: number, dx = 0, dy = 0) =>
+        c.drawImage(src, dx, dy, src.width * 2 ** k, src.height * 2 ** k);
       const d = o.ab * dpr;
       // aberration takes its share from the main image, so the frame does not brighten while it is on
       const a = d > 0.4 ? Math.min(0.6, o.ab / 10) : 0;
-      ctx.imageSmoothingEnabled = false;
-      ctx.globalAlpha = o.alpha * (1 - a);
+      c.imageSmoothingEnabled = false;
+      c.globalAlpha = o.alpha * (1 - a);
       blit(level(k0), k0);
       if (f > 0.01) {
-        ctx.globalAlpha = o.alpha * (1 - a) * f;
+        c.globalAlpha = o.alpha * (1 - a) * f;
         blit(level(k0 + 1), k0 + 1);
       }
       if (a > 0) {
         const gk = Math.max(1, k0);
         ghosts(gk);
-        ctx.imageSmoothingEnabled = gk === 1; // soft fringe while near crisp, blocky once the mosaic is coarse
-        ctx.globalCompositeOperation = "lighter";
-        ctx.globalAlpha = o.alpha * a;
+        c.imageSmoothingEnabled = gk === 1; // soft fringe while near crisp, blocky once the mosaic is coarse
+        c.globalCompositeOperation = "lighter";
+        c.globalAlpha = o.alpha * a;
         blit(tints[0].c, gk, -d, d * 0.12);
         blit(tints[1].c, gk, d, -d * 0.12);
-        ctx.globalCompositeOperation = "source-over";
+        c.globalCompositeOperation = "source-over";
       }
-      ctx.globalAlpha = 1;
+      c.globalAlpha = 1;
 
-      // thin horizontal bands displaced by smooth noise, copied from a snapshot so the canvas never draws onto itself
-      if (o.slices > 0.02 || o.burst > 0.02) {
-        sctx.globalCompositeOperation = "copy";
-        sctx.drawImage(canvas, 0, 0);
-        sctx.globalCompositeOperation = "source-over";
+      // thin horizontal bands displaced by smooth noise, cut from the offscreen composition
+      if (sliced) {
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(scratch, 0, 0);
         const n = 2 + Math.round(o.slices * 2 + o.burst * 3);
         for (let k = 0; k < n; k++) {
           const y = (0.5 + 0.5 * sn(o.t * 0.3, k * 7.3)) * h;
@@ -463,7 +471,10 @@ export default function SignalLoss() {
       // eased display progress, frame-rate independent, so snaps and free scrolling both animate fluidly
       if (dp < 0 || reduced) dp = target;
       else {
-        const dt = Math.min(0.1, (now - lastT) / 1000);
+        // first frame after a pause counts as one frame. rAF time is the frame's start, so a performance.now()
+        // stamp from schedule() is later and gave a negative dt, which flipped the clamp below, pushed dp under 0
+        // and made the next frame jump straight to the target, skipping half the logo loss
+        const dt = lastT ? clamp((now - lastT) / 1000, 0, 0.2) : 1 / 60;
         // a snap moves the scroll a whole screen in ~0.1s; capping the speed lets the glitch play out instead of flashing by
         dp += clamp((target - dp) * (1 - Math.exp(-dt * K)), -VMAX * dt, VMAX * dt);
         if (Math.abs(target - dp) < 1e-4) dp = target;
@@ -481,7 +492,7 @@ export default function SignalLoss() {
     }
     function schedule() {
       if (raf || !visible) return;
-      lastT = performance.now();
+      lastT = 0;
       raf = requestAnimationFrame(frame);
     }
 

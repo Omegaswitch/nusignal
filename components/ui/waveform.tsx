@@ -50,9 +50,11 @@ export function Waveform({
 }: WaveformProps) {
   const rootRef = React.useRef<HTMLDivElement>(null)
   const barRefs = React.useRef<(HTMLDivElement | null)[]>([])
+  const canvasRef = React.useRef<HTMLCanvasElement>(null)
+  const probeRef = React.useRef<HTMLSpanElement>(null)
   const audioRef = React.useRef<HTMLAudioElement | null>(null)
   const range = intensityRange[intensity]
-  const barClass = cn(bare ? "flex-1 rounded-[1px]" : "w-1.5 rounded-t-sm", variantColor[variant], playing && !bare && variantGlow[variant])
+  const barClass = cn("h-full w-1.5 origin-bottom rounded-t-sm", variantColor[variant], playing && variantGlow[variant])
   // keep the wave shape the same however many bars there are
   const k = 24 / bars
 
@@ -70,19 +72,42 @@ export function Waveform({
       return range.min + (range.max - range.min) * (v * 0.5 + 0.5)
     }
 
-    // write straight to the DOM: a setState per frame re-rendered every bar at 60fps
+    // bare (the hero's 160 bars): one canvas. Restyling 160 divs every frame cost a style recalc and repaint per frame,
+    // about a third of the hero's idle frame on a slow phone
+    const cv = canvasRef.current, cx = cv?.getContext("2d")
+    let cw = 0, color = ""
+    const fit = () => {
+      if (!cv || !cx) return
+      const dpr = Math.min(window.devicePixelRatio || 1, 2)
+      cw = cv.clientWidth
+      cv.width = Math.round(cw * dpr); cv.height = Math.round(CONTAINER_HEIGHT * dpr)
+      cx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      color = getComputedStyle(probeRef.current!).backgroundColor
+    }
+    // otherwise write straight to the DOM: a setState per frame re-rendered every bar at 60fps.
+    // Bars are full height and scaled, so a frame is a transform, not a relayout of every bar
     const paint = (h: (i: number) => number) => {
+      if (cx) {
+        const bw = (cw - 2 * (bars - 1)) / bars
+        cx.clearRect(0, 0, cw, CONTAINER_HEIGHT)
+        cx.fillStyle = color
+        for (let i = 0; i < bars; i++) {
+          const v = h(i), bh = Math.max(2, v)
+          cx.globalAlpha = playing ? 0.5 + (v / CONTAINER_HEIGHT) * 0.5 : 0.2
+          cx.fillRect(i * (bw + 2), (CONTAINER_HEIGHT - bh) / 2, bw, bh)
+        }
+        cx.globalAlpha = 1
+        return
+      }
       barRefs.current.forEach((el, i) => {
         if (!el) return
         const v = h(i)
-        el.style.height = Math.max(2, v) + "px"
+        el.style.transform = `scaleY(${Math.max(2, v) / CONTAINER_HEIGHT})`
         el.style.opacity = String(playing ? 0.5 + (v / CONTAINER_HEIGHT) * 0.5 : 0.2)
       })
     }
     const still = () => paint((i) => (playing ? wave(i, 0) : 4))
     const animate = (now: number) => {
-      // display:none parents still intersect as 0x0, so check offsetParent too
-      if (!root.offsetParent) { raf = 0; return }
       const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016)
       last = now
       t += dt
@@ -114,15 +139,20 @@ export function Waveform({
       else still()
     }
 
-    const io = new IntersectionObserver(([e]) => { onScreen = e.isIntersecting; update() })
+    // display:none parents still intersect as 0x0, so check offsetParent too; here, not per frame, where reading it forced a layout
+    const io = new IntersectionObserver(([e]) => { onScreen = e.isIntersecting && !!root.offsetParent; update() })
     io.observe(root)
+    const ro = cv ? new ResizeObserver(() => { fit(); if (!raf) still() }) : null
+    if (cv) ro!.observe(cv)
     mq.addEventListener("change", update)
+    fit()
     still()
     if (playing && audioSrc && audio) audio.play().catch(() => {})
     else audio?.pause()
     return () => {
       cancelAnimationFrame(raf)
       io.disconnect()
+      ro?.disconnect()
       mq.removeEventListener("change", update)
       audio?.pause()
     }
@@ -149,11 +179,16 @@ export function Waveform({
         </div>
       )}
 
-      <div className={cn("flex gap-[2px]", bare ? "items-center justify-between" : "items-end justify-center")} style={{ height: CONTAINER_HEIGHT }}>
+      {bare ? <>
+        <canvas ref={canvasRef} className="block w-full" style={{ height: CONTAINER_HEIGHT }} />
+        <span ref={probeRef} hidden className={variantColor[variant]} />
+      </> : (
+      <div className="flex items-end justify-center gap-[2px]" style={{ height: CONTAINER_HEIGHT }}>
         {Array.from({ length: bars }, (_, i) => (
-          <div key={i} ref={(el) => { barRefs.current[i] = el }} className={barClass} style={{ height: 4 }} />
+          <div key={i} ref={(el) => { barRefs.current[i] = el }} className={barClass} style={{ transform: `scaleY(${4 / CONTAINER_HEIGHT})` }} />
         ))}
       </div>
+      )}
 
       {audioSrc && <audio ref={audioRef} src={audioSrc} loop preload="auto" />}
 

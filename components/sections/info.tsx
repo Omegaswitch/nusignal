@@ -11,9 +11,10 @@ const INFO: {
   vendors: { region: string; vendor: string; url?: string; lead?: boolean }[];
 } = {
   renders: [
-    { src: "/images/render-2.webp", alt: "GMK nuSignal on a blue TKL keyboard, blue Esc, enter and spacebar" },
-    { src: "/images/render-1.webp", alt: "GMK nuSignal on two grey keyboards, with blue dish and walkie-talkie novelties" },
-    { src: "/images/render-3.webp", alt: "GMK nuSignal alt mods on a black TKL keyboard: Signal Lost, Transmit, Boost" },
+    { src: "/images/render-marcy.webp", alt: "GMK nuSignal on a blue TKL keyboard with the Marcy badge, floating over tubes" },
+    { src: "/images/render-f1.webp", alt: "GMK nuSignal on a black TKL keyboard resting on chrome tubes, lit by a blue underglow" },
+    { src: "/images/render-amano.webp", alt: "GMK nuSignal on an angled black keyboard with blue accents, on dark ribbed tubes" },
+    { src: "/images/render-piggy.webp", alt: "GMK nuSignal on a black 60% keyboard in a black case, seen straight on" },
   ],
   colours: [
     { name: "Black", code: "CR", hex: "#0d0f13", ink: "#cfe0ff" },
@@ -70,11 +71,11 @@ export default function Info() {
       <div className="wrap mx-auto max-w-[1440px]">
         <section id="renders" aria-labelledby="renders-h" className="flex min-h-svh snap-start snap-always flex-col justify-center py-6">
           <h2 id="renders-h" className="sr-only">Renders</h2>
-          {/* one large render on top, two side by side under it; each opens in the lightbox.
-              16:9 renders: the stack is width * 27/32 tall, so the width is capped by the screen height to fit one screen */}
-          <div className="mx-auto grid w-full max-w-[calc((100svh-3rem-1rem)*32/27)] grid-cols-2 gap-2 sm:gap-3 lg:gap-4">
-            {renders.map((r, i) => (
-              <figure key={r.src} className={`render group relative m-0 overflow-hidden bg-cap ${i === 0 ? "col-span-2" : ""}`}>
+          {/* the four board renders, one column on phones (a 2x2 there leaves tiny tiles) and 2x2 from sm up; each opens
+              in the lightbox. 16:9 renders, so the width is capped by the screen height to fit one screen */}
+          <div className="mx-auto grid w-full max-w-[calc((100svh-3rem-1.5rem)/4*16/9)] grid-cols-1 gap-2 sm:max-w-[calc((100svh-3rem-1rem)*16/9)] sm:grid-cols-2 sm:gap-3 lg:gap-4">
+            {renders.map((r) => (
+              <figure key={r.src} className="render group relative m-0 overflow-hidden bg-cap">
                 {/* eslint-disable-next-line @next/next/no-img-element -- static export, no image optimiser */}
                 <img src={r.src} alt={r.alt} width={1920} height={1080} loading="lazy" decoding="async" className="aspect-video h-full w-full object-cover transition-transform duration-[900ms] ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.03] motion-reduce:transition-none" />
                 {/* opens the travelling lightbox (components/lightbox.tsx) */}
@@ -97,7 +98,7 @@ export default function Info() {
         </section>
 
         <section id="timeline" aria-labelledby="timeline-h" className={screen}>
-          <h2 id="timeline-h" className={h2}>From interest check to your desk</h2>
+          <h2 id="timeline-h" className={h2}>Timeline</h2>
           {/* one continuous trace; amplitude grows as the project gets closer to shipping */}
           <svg viewBox="0 0 1000 120" preserveAspectRatio="none" aria-hidden className="mt-12 h-24 w-full text-signal sm:h-32">
             <path
@@ -119,13 +120,15 @@ export default function Info() {
 
         <section id="vendors" aria-labelledby="vendors-h" className={screen}>
           <div className={split}>
-            <div className="lg:col-span-7">
-              <h2 id="vendors-h" className={h2}>Regional vendors</h2>
+            {/* on wide screens the heading sits level with the table's top rule and the CTA with its last row */}
+            <div className="lg:col-span-7 lg:flex lg:flex-col lg:items-start lg:justify-between lg:self-stretch">
+              <h2 id="vendors-h" className={h2}>Vendors</h2>
               <CTA className="mt-6 lg:mt-10" />
             </div>
             <table className="w-full border-collapse font-mono text-sm tabular-nums sm:text-base lg:col-span-5">
-              <thead>
-                <tr className="border-b border-signal text-left">
+              {/* the rows explain themselves; the header stays for screen readers */}
+              <thead className="sr-only">
+                <tr>
                   <th scope="col" className="py-2 font-normal">Region</th>
                   <th scope="col" className="py-2 text-right font-normal">Vendor</th>
                 </tr>
@@ -134,7 +137,7 @@ export default function Info() {
                 {vendors.map((v) => {
                   const href = safeHref(v.url);
                   return (
-                    <tr key={v.region} className="border-b border-cap-edge">
+                    <tr key={v.region} className="border-b border-cap-edge first:border-t first:border-t-signal">
                       <td className={`py-[clamp(0.25rem,1.1svh,1rem)] ${ink}`}>{v.region}</td>
                       <td className={`py-[clamp(0.25rem,1.1svh,1rem)] text-right ${ink}`}>{href ? <a href={href} target="_blank" rel="noopener noreferrer" className="underline">{v.vendor}</a> : v.vendor}{v.lead && <span className="ml-2 text-signal-bright">(lead)</span>}</td>
                     </tr>
